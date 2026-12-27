@@ -1,0 +1,142 @@
+name: Deploy Production
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+      migrations: ${{ steps.filter.outputs.migrations }}
+      frontend: ${{ steps.filter.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          # Wajib: default-nya membandingkan dengan default branch repo (`dev`).
+          # Setelah merge dev → main keduanya identik, sehingga semua filter = false.
+          # Dengan base = branch yang di-push, perubahan dibandingkan dengan commit
+          # sebelum push (github.event.before) — mencakup semua commit hasil merge.
+          base: ${{ github.ref_name }}
+          predicate-quantifier: every
+          filters: |
+            backend:
+              - 'backend/**'
+            migrations:
+              - 'backend/src/database/migrations/**'
+            frontend:
+              - '**'
+              - '!backend/**'
+
+  backend-test:
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.backend == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit -p tsconfig.json
+      - run: npx jest --forceExit
+      - run: npm run build
+
+  migrate:
+    needs: [changes, backend-test]
+    if: needs.changes.outputs.migrations == 'true'
+    runs-on: ubuntu-latest
+    environment: production-db # menunggu approval Anda
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - name: Migrasi yang akan dijalankan
+        run: npm run typeorm -- migration:show -d src/database/data-source.ts
+      - name: Jalankan migrasi
+        run: npm run migration:run
+
+  deploy-backend:
+    needs: [changes, backend-test, migrate]
+    if: >-
+      always() &&
+      needs.backend-test.result == 'success' &&
+      (needs.migrate.result == 'success' || needs.migrate.result == 'skipped')
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install -g @railway/cli
+      - name: Deploy ke Railway
+        working-directory: backend
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: railway up --service "${{ vars.RAILWAY_SERVICE }}" --ci
+      - name: Smoke test (endpoint Google harus ada, bukan 404)
+        run: |
+          for i in $(seq 1 30); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
+              -H 'Content-Type: application/json' -d '{}' \
+              "${{ vars.API_BASE_URL }}/auth/google")
+            echo "Percobaan $i: HTTP $code"
+            # 400 = validasi DTO jalan, berarti versi baru sudah live
+            if [ "$code" = "400" ]; then exit 0; fi
+            sleep 10
+          done
+          echo "Backend versi baru belum live setelah 5 menit"; exit 1
+
+  deploy-frontend:
+    needs: [changes, deploy-backend]
+    if: >-
+      always() &&
+      (github.event_name == 'workflow_dispatch' || needs.changes.outputs.frontend == 'true') &&
+      (needs.deploy-backend.result == 'success' || needs.deploy-backend.result == 'skipped')
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build Expo web
+        env:
+          EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN: ${{ secrets.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN }}
+          EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
+          EXPO_PUBLIC_API_URL: ${{ vars.API_BASE_URL }}
+        run: npx expo export --platform web --output-dir dist
+      - name: Upload ke cPanel (FTPS)
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ secrets.CPANEL_FTP_SERVER }}
+          username: ${{ secrets.CPANEL_FTP_USERNAME }}
+          password: ${{ secrets.CPANEL_FTP_PASSWORD }}
+          protocol: ftps
+          local-dir: ./dist/
+          server-dir: ${{ vars.CPANEL_SERVER_DIR }}
