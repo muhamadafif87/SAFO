@@ -21,10 +21,6 @@ jobs:
       - uses: dorny/paths-filter@v3
         id: filter
         with:
-          # Wajib: default-nya membandingkan dengan default branch repo (`dev`).
-          # Setelah merge dev → main keduanya identik, sehingga semua filter = false.
-          # Dengan base = branch yang di-push, perubahan dibandingkan dengan commit
-          # sebelum push (github.event.before) — mencakup semua commit hasil merge.
           base: ${{ github.ref_name }}
           predicate-quantifier: every
           filters: |

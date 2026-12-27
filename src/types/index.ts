@@ -15,6 +15,8 @@ export type ProductStatus = "active" | "sold_out" | "expired" | "inactive";
 export type OrderStatus =
   | "pending_payment"
   | "paid"
+  | "processing"
+  | "accepted" // mitra menekan "Terima Pesanan"
   | "ready"
   | "ready_for_pickup" // alias used by backend entity
   | "completed"
@@ -87,10 +89,22 @@ export interface Product {
   pickupWindowEnd: string; // ISO timestamp
   status: ProductStatus;
   discountPercent?: number; // calculated
-  avgRating?: number | null;  // calculated: avg of reviews
-  reviewCount?: number;        // calculated: count of reviews
+  discountAmount?: number;
+  formattedDiscount?: string;
+  avgRating?: number | null; // calculated: avg of reviews
+  reviewCount?: number; // calculated: count of reviews
   distanceKm?: number | string | null; // calculated from geo query
+  restaurant?: {
+    id?: string;
+    name: string;
+    rating: number;
+    reviewCount?: number;
+    address?: string;
+    photoUrl?: string;
+  };
 }
+
+export type LiveProduct = Product;
 
 export type Mitra = MitraProfile;
 
@@ -112,8 +126,9 @@ export type SortFilter = 'nearby' | 'discount' | 'rating';
 export interface Order {
   id: string;
   customerId: string;
+  customer?: Pick<User, "id" | "name" | "phone" | "email">;
   mitraId: string;
-  mitra?: Pick<MitraProfile, "businessName" | "address">;
+  mitra?: Pick<MitraProfile, "businessName" | "address" | "latitude" | "longitude">;
   items?: OrderItem[];
   orderItems?: OrderItem[];
   pickupCode: string; // 4-char alphanumeric (e.g. "A3B7")
@@ -121,8 +136,10 @@ export interface Order {
   platformFee: number;
   status: OrderStatus;
   paymentMethod?: PaymentMethod;
+  payments?: Payment[];
   note?: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface OrderItem {
@@ -130,8 +147,7 @@ export interface OrderItem {
   orderId: string;
   productId: string;
   product?: Pick<Product, "name" | "photoUrl">;
-  qty?: number;
-  quantity?: number;
+  qty: number;
   priceAtPurchase: number;
 }
 
@@ -226,6 +242,27 @@ export interface AuthResponse {
   tokens: AuthTokens;
 }
 
+/**
+ * Register customer response. Backend terbaru langsung menerbitkan session (auto-login),
+ * tapi `user`/`tokens` tetap opsional agar client aman bila bertemu backend versi lama
+ * yang hanya mengembalikan `{ message }`.
+ */
+export interface RegisterCustomerResponse extends Partial<AuthResponse> {
+  message?: string;
+}
+
+/** Kode error auth dari backend (field `code` pada body error). */
+export type AuthErrorCode =
+  | 'ACCOUNT_LINK_REQUIRED'
+  | 'EMAIL_AMBIGUOUS'
+  | 'GOOGLE_ALREADY_LINKED'
+  | 'PASSWORD_NOT_SET';
+
+export interface GoogleLinkRequest {
+  idToken: string;
+  password: string;
+}
+
 // Products
 export interface GetProductsQuery {
   lat?: number;
@@ -243,8 +280,9 @@ export interface CreateProductRequest {
   originalPrice: number;
   discountPrice: number;
   stock: number;
-  pickupWindowStart: string;
-  pickupWindowEnd: string;
+  pickupWindowStart?: string;
+  pickupWindowEnd?: string;
+  photoUrl?: string;
 }
 
 // Orders
@@ -284,4 +322,55 @@ export interface AuthState {
 export interface CartItem {
   product: Product;
   qty: number;
+  note?: string; // catatan per item, disimpan di cart store
+}
+
+// --- Saved Address ---
+
+export interface SavedAddress {
+  id: string;
+  userId: string;
+  label: string;
+  addressDetail: string;
+  latitude: number;
+  longitude: number;
+  recipientName: string;
+  recipientPhone: string;
+  isPrimary: boolean;
+  distanceKm?: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateAddressRequest {
+  label: string;
+  addressDetail: string;
+  latitude: number;
+  longitude: number;
+  recipientName: string;
+  recipientPhone: string;
+  isPrimary?: boolean;
+}
+
+export type UpdateAddressRequest = Partial<CreateAddressRequest>;
+
+// --- Active Location ---
+
+export interface ActiveLocation {
+  lat: number;
+  lng: number;
+  address: string;
+  fullAddress?: string;
+}
+
+// --- Nearby Place (Mapbox Geocoding) ---
+
+export interface NearbyPlace {
+  id: string;
+  name: string;
+  fullAddress: string;
+  latitude: number;
+  longitude: number;
+  distanceKm: number;
+  placeType: string;
 }

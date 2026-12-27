@@ -9,10 +9,12 @@ import { User } from '../database/entities/user.entity';
 import { MitraProfile } from '../database/entities/mitra-profile.entity';
 import { Order } from '../database/entities/order.entity';
 import { JwtStrategy } from './strategies/jwt.strategy';
+import { UserIdentity } from '../database/entities/user-identity.entity';
+import { GoogleTokenVerifier } from './google-token.verifier';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([User, MitraProfile, Order]),
+    TypeOrmModule.forFeature([User, MitraProfile, Order, UserIdentity]),
     PassportModule,
     JwtModule.registerAsync({
       imports: [ConfigModule],
@@ -24,7 +26,7 @@ import { JwtStrategy } from './strategies/jwt.strategy';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy],
+  providers: [AuthService, JwtStrategy, GoogleTokenVerifier],
   exports: [AuthService],
 })
 export class AuthModule {}

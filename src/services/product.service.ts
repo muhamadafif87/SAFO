@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import api from './api';
 import type {
   ApiResponse,
@@ -14,20 +15,20 @@ export const mockProducts: Product[] = [
     mitraId: 'm1',
     mitra: {
       businessName: 'Geprek Kumlot',
-      address: 'Jl. Merdeka No. 45, Jakarta Pusat',
+      address: 'Jl. Merdeka No. 106,Jebres',
       latitude: -6.200000,
       longitude: 106.816666,
       distanceKm: 0.8,
     },
     name: 'Geprek Dada Bakar',
-    description: 'Ayam geprek dada bakar super pedas, cocok untuk pecinta pedas.',
-    originalPrice: 12000,
+    description: 'Ayam geprek dengan sambal pedas.',
+    originalPrice: 16000,
     discountPrice: 10000,
-    stock: 5,
+    stock: 3,
     avgRating: 4.8,
-    reviewCount: 70,
-    pickupWindowStart: new Date(Date.now() + 1800000).toISOString(),
-    pickupWindowEnd: new Date(Date.now() + 10800000).toISOString(),
+    reviewCount: 120,
+    pickupWindowStart: new Date(new Date().setHours(17, 0, 0, 0)).toISOString(),
+    pickupWindowEnd: new Date(new Date().setHours(20, 0, 0, 0)).toISOString(),
     status: 'active',
     photoUrl: 'https://images.unsplash.com/photo-1598515214211-89d3c73ae83b?auto=format&fit=crop&w=400&q=80',
   },
@@ -128,61 +129,42 @@ export const mockBanners: PromoBanner[] = [
 
 export const productService = {
   /**
+   * Ambil daftar produk yang sedang live (status = 'active' & stock > 0).
+   * Dilengkapi nama restoran, rating, info potongan diskon, jarak user, dan foto menu.
+   */
+  getLiveProducts: async (params?: { lat?: number; lng?: number; limit?: number }): Promise<Product[]> => {
+    try {
+      const res = await api.get<Product[]>('/products/live', { params });
+      return res.data;
+    } catch (err) {
+      console.warn('[productService.getLiveProducts] Gagal memuat dari API, fallback ke mockProducts:', err);
+      return mockProducts;
+    }
+  },
+
+  /**
    * Ambil daftar produk flash sale aktif, diurutkan berdasarkan sort param.
+   * Always hits backend — no silent mock fallback.
    */
   getNearby: async (params: GetProductsQuery): Promise<PaginatedResponse<Product> | Product[]> => {
-    try {
-      const res = await api.get('/products/nearby', { params });
-      return res.data;
-    } catch (error) {
-      console.warn('[productService.getNearby] Backend API offline/unreachable, using mock products for development');
-      // Apply sort on mock data
-      let result = [...mockProducts];
-      if (params.search) {
-        const kw = params.search.toLowerCase();
-        result = result.filter(
-          (p) =>
-            p.name.toLowerCase().includes(kw) ||
-            p.mitra?.businessName?.toLowerCase().includes(kw)
-        );
-      }
-      if (params.sort === 'discount') {
-        result.sort(
-          (a, b) =>
-            (Number(b.originalPrice) - Number(b.discountPrice)) / Number(b.originalPrice) -
-            (Number(a.originalPrice) - Number(a.discountPrice)) / Number(a.originalPrice)
-        );
-      } else if (params.sort === 'rating') {
-        result.sort((a, b) => (Number(b.avgRating) || 0) - (Number(a.avgRating) || 0));
-      }
-      return result;
-    }
+    const res = await api.get('/products/nearby', { params });
+    return res.data;
   },
 
   /**
    * Ambil daftar promo banners untuk halaman beranda.
    */
   getBanners: async (): Promise<PromoBanner[]> => {
-    try {
-      const res = await api.get('/products/banners');
-      return res.data;
-    } catch (error) {
-      console.warn('[productService.getBanners] Backend API offline, using mock banners');
-      return mockBanners;
-    }
+    const res = await api.get('/products/banners');
+    return res.data;
   },
 
   /**
    * Detail satu produk.
    */
   getById: async (id: string): Promise<Product> => {
-    try {
-      const res = await api.get<Product>(`/products/${id}`);
-      return res.data;
-    } catch (error) {
-      console.warn(`[productService.getById] Backend API offline/unreachable for id=${id}, using mock product`);
-      return mockProducts.find((p) => p.id === id) || mockProducts[0];
-    }
+    const res = await api.get<Product>(`/products/${id}`);
+    return res.data;
   },
 
   // ── Mitra endpoints ──────────────────────────────────────────────────
@@ -191,86 +173,67 @@ export const productService = {
    * Buat produk flash sale baru (mitra only).
    */
   create: async (data: CreateProductRequest): Promise<Product> => {
-    try {
-      const res = await api.post<Product>('/products', data);
-      return res.data;
-    } catch (error) {
-      console.warn('[productService.create] Backend API offline, returning mock created product');
-      const newProd: Product = {
-        id: `mock-p-${Date.now()}`,
-        mitraId: 'm1',
-        name: data.name,
-        description: data.description,
-        originalPrice: data.originalPrice,
-        discountPrice: data.discountPrice,
-        stock: data.stock,
-        pickupWindowStart: data.pickupWindowStart,
-        pickupWindowEnd: data.pickupWindowEnd,
-        status: 'active',
-      };
-      mockProducts.unshift(newProd);
-      return newProd;
-    }
+    const res = await api.post<Product>('/products', data);
+    return res.data;
   },
 
   /**
    * Update produk (mitra only).
    */
   update: async (id: string, data: Partial<CreateProductRequest>): Promise<Product> => {
-    try {
-      const res = await api.patch<Product>(`/products/${id}`, data);
-      return res.data;
-    } catch (error) {
-      console.warn(`[productService.update] Backend API offline for id=${id}`);
-      const prod = mockProducts.find((p) => p.id === id) || mockProducts[0];
-      return { ...prod, ...data };
-    }
+    const res = await api.patch<Product>(`/products/${id}`, data);
+    return res.data;
   },
 
   /**
    * Upload foto produk — multipart form.
    */
   uploadPhoto: async (id: string, uri: string): Promise<{ photoUrl: string }> => {
-    try {
-      const formData = new FormData();
+    const formData = new FormData();
+
+    if (Platform.OS === 'web' || uri.startsWith('blob:') || uri.startsWith('data:')) {
+      const response = await fetch(uri);
+      const blob = await response.blob();
+      const mime = blob.type || 'image/jpeg';
+      const ext = mime.split('/')[1] || 'jpg';
+      const filename = `product-${Date.now()}.${ext}`;
+      formData.append('photo', blob, filename);
+    } else {
+      const filename = uri.split('/').pop() || 'product.jpg';
+      const match = /\.(\w+)$/.exec(filename);
+      const type = match ? `image/${match[1]}` : 'image/jpeg';
       formData.append('photo', {
         uri,
-        name: 'product.jpg',
-        type: 'image/jpeg',
+        name: filename,
+        type,
       } as unknown as Blob);
-
-      const res = await api.post<{ photoUrl: string }>(
-        `/products/${id}/photo`,
-        formData,
-        { headers: { 'Content-Type': 'multipart/form-data' } }
-      );
-      return res.data;
-    } catch (error) {
-      return { photoUrl: uri };
     }
+
+    const res = await api.post<{ photoUrl: string }>(
+      `/products/${id}/photo`,
+      formData,
+      {
+        headers: {
+          'Content-Type': Platform.OS === 'web' ? undefined : 'multipart/form-data',
+        },
+        transformRequest: (data) => data,
+      }
+    );
+    return res.data;
   },
 
   /**
    * Hapus produk (mitra only — hanya jika belum ada pesanan aktif).
    */
   delete: async (id: string): Promise<void> => {
-    try {
-      await api.delete(`/products/${id}`);
-    } catch (error) {
-      console.warn(`[productService.delete] Backend API offline for id=${id}`);
-    }
+    await api.delete(`/products/${id}`);
   },
 
   /**
    * Daftar produk milik mitra yang sedang login.
    */
   getMitraProducts: async (): Promise<Product[]> => {
-    try {
-      const res = await api.get('/products/mitra/mine');
-      return res.data;
-    } catch (error) {
-      console.warn('[productService.getMitraProducts] Backend API offline, returning mock products');
-      return mockProducts;
-    }
+    const res = await api.get('/products/mitra/mine');
+    return res.data;
   },
 };

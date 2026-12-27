@@ -1,154 +1,272 @@
-import React from 'react';
+import { Colors } from "@/constants/typography";
+import { useAuthStore } from "@/stores/auth.store";
+import { useLocationStore } from "@/stores/location.store";
+import { showAlert, showConfirm } from "@/utils/alert";
+import { Asset } from "expo-asset";
+import { useRouter } from "expo-router";
+import { useState } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  TouchableOpacity,
-  ScrollView,
+  ActivityIndicator,
   Alert,
-} from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter } from 'expo-router';
-import { useAuthStore } from '@/stores/auth.store';
-import Svg, { Path } from 'react-native-svg';
+  Image,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import Svg, { Path, SvgUri } from "react-native-svg";
 
-const PRIMARY = '#1a5c52';
-const PRIMARY_LIGHT = '#e8f4f1';
-const TEXT_DARK = '#111827';
-const TEXT_MUTED = '#6b7280';
-const BORDER_COLOR = '#f3f4f6';
-const GOLD = '#f59e0b';
-const GOLD_LIGHT = '#fef3c7';
+const PRIMARY = "#00615f";
+const PRIMARY_LIGHT = "#cee7e5";
+const WHITE = "#ffffff";
+const TEXT_MUTED = Colors.neutral[500];
+const BORDER = "#eaeaea";
+const ERROR_BG = "#f0a8a8";
+const ERROR_TEXT = "#da3232";
+
+function FigmaAssetIcon({ source, size }: { source: number; size: number }) {
+  const uri = Asset.fromModule(source).uri;
+
+  return (
+    <View
+      style={{
+        width: size,
+        height: size,
+        alignItems: "center",
+        justifyContent: "center",
+      }}
+    >
+      <SvgUri
+        uri={uri}
+        width={size}
+        height={size}
+        onError={(error) =>
+          console.error("[profile] Gagal memuat ikon:", error)
+        }
+      />
+    </View>
+  );
+}
 
 export default function CustomerProfile() {
   const router = useRouter();
   const { user, clearAuth } = useAuthStore();
+  const { activeLocation } = useLocationStore();
+
+  const isVip = !!user?.isVip;
+
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   const handleLogout = () => {
-    Alert.alert(
-      'Konfirmasi Keluar',
-      'Apakah Anda yakin ingin keluar dari akun ini?',
-      [
-        { text: 'Batal', style: 'cancel' },
-        {
-          text: 'Keluar',
-          style: 'destructive',
-          onPress: async () => {
-            await clearAuth();
-            router.replace('/(auth)/login');
-          },
-        },
-      ]
+    showConfirm(
+      "Keluar Akun",
+      "Apakah Anda yakin ingin keluar dari akun ini?",
+      async () => {
+        try {
+          setIsLoggingOut(true);
+          await clearAuth();
+          router.replace("/(auth)/login");
+        } catch (error) {
+          console.error("[profile] Gagal logout:", error);
+          showAlert(
+            "Gagal",
+            "Terjadi kesalahan saat memproses logout. Silakan coba lagi.",
+          );
+        } finally {
+          setIsLoggingOut(false);
+        }
+      },
+      { confirmText: "Keluar", cancelText: "Batal", destructive: true },
     );
   };
 
-  const getInitials = (name?: string) => {
-    if (!name) return 'U';
-    const parts = name.trim().split(' ');
-    if (parts.length >= 2) {
-      return (parts[0][0] + parts[1][0]).toUpperCase();
-    }
-    return name.slice(0, 2).toUpperCase();
-  };
-
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right']}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        {/* Header Title */}
-        <View style={styles.header}>
-          <Text style={styles.headerTitle}>Profil Saya</Text>
-        </View>
-
-        {/* User Card */}
-        <View style={styles.profileCard}>
-          <View style={styles.avatarWrap}>
-            <Text style={styles.avatarText}>{getInitials(user?.name)}</Text>
-          </View>
-          <View style={styles.profileInfo}>
-            <View style={styles.nameRow}>
-              <Text style={styles.userName} numberOfLines={1}>
-                {user?.name || 'Pelanggan SAFO'}
-              </Text>
-              {user?.isVip && (
-                <View style={styles.vipBadge}>
-                  <Text style={styles.vipText}>👑 VIP</Text>
-                </View>
-              )}
-            </View>
-            <Text style={styles.userEmail} numberOfLines={1}>
-              {user?.email || 'email@safo.id'}
-            </Text>
-            {user?.phone ? (
-              <Text style={styles.userPhone}>{user.phone}</Text>
-            ) : null}
-          </View>
-        </View>
-
-        {/* Menu Section */}
-        <View style={styles.section}>
-          <Text style={styles.sectionHeader}>Aktivitas & Pesanan</Text>
-          
-          <TouchableOpacity
-            style={styles.menuItem}
-            activeOpacity={0.7}
-            onPress={() => router.push('/(customer)/orders')}
-          >
-            <View style={[styles.menuIconWrap, { backgroundColor: '#eff6ff' }]}>
-              <Svg width={18} height={18} viewBox="0 0 16 16" fill="#3b82f6">
-                <Path d="M4 1.5H3a2 2 0 0 0-2 2V14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3.5a2 2 0 0 0-2-2h-1v1h1a1 1 0 0 1 1 1V14a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V3.5a1 1 0 0 1 1-1h1z" />
-                <Path d="M9.5 1a.5.5 0 0 1 .5.5v1a.5.5 0 0 1-.5.5h-3a.5.5 0 0 1-.5-.5v-1a.5.5 0 0 1 .5-.5zm-3-1A1.5 1.5 0 0 0 5 1.5v1A1.5 1.5 0 0 0 6.5 4h3A1.5 1.5 0 0 0 11 2.5v-1A1.5 1.5 0 0 0 9.5 0z" />
-              </Svg>
-            </View>
-            <Text style={styles.menuLabel}>Daftar Pesanan</Text>
-            <Text style={styles.chevron}>›</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Account Settings Section */}
-        <View style={styles.section}>
-          <Text style={styles.sectionHeader}>Pengaturan Akun</Text>
-          
-          <TouchableOpacity
-            style={styles.menuItem}
-            activeOpacity={0.7}
-            onPress={() => Alert.alert('Informasi', 'Fitur edit profil segera hadir.')}
-          >
-            <View style={[styles.menuIconWrap, { backgroundColor: '#f0fdf4' }]}>
-              <Svg width={18} height={18} viewBox="0 0 16 16" fill={PRIMARY}>
-                <Path d="M8 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6m2-3a2 2 0 1 1-4 0 2 2 0 0 1 4 0m4 8c0 1-1 1-1 1H3s-1 0-1-1 1-4 6-4 6 3 6 4m-1-.004c-.001-.246-.154-.986-.832-1.664C11.516 10.68 10.289 10 8 10s-3.516.68-4.168 1.332c-.678.678-.83 1.418-.832 1.664z" />
-              </Svg>
-            </View>
-            <Text style={styles.menuLabel}>Informasi Akun</Text>
-            <Text style={styles.chevron}>›</Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.menuItem}
-            activeOpacity={0.7}
-            onPress={() => Alert.alert('Bantuan', 'Hubungi customer service SAFO di support@safo.id')}
-          >
-            <View style={[styles.menuIconWrap, { backgroundColor: '#fef3c7' }]}>
-              <Svg width={18} height={18} viewBox="0 0 16 16" fill="#d97706">
-                <Path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14m0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16" />
-                <Path d="M5.255 5.786a.237.237 0 0 0 .241.247h.825c.138 0 .248-.113.266-.25.09-.656.54-1.134 1.342-1.134.686 0 1.314.343 1.314 1.168 0 .635-.374.927-.965 1.371-.673.489-1.206 1.06-1.168 1.987l.003.217a.25.25 0 0 0 .25.246h.811a.25.25 0 0 0 .25-.25v-.105c0-.718.273-.927 1.01-1.486.609-.463 1.244-.977 1.244-2.056 0-1.511-1.276-2.241-2.673-2.241-1.267 0-2.655.59-2.75 2.286m1.557 5.763c0 .533.425.927 1.01.927.609 0 1.028-.394 1.028-.927 0-.552-.42-.94-1.029-.94-.584 0-1.009.388-1.009.94" />
-              </Svg>
-            </View>
-            <Text style={styles.menuLabel}>Bantuan & FAQ</Text>
-            <Text style={styles.chevron}>›</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Logout Button */}
+    <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
+      {/* Header: back + title */}
+      <View style={styles.header}>
         <TouchableOpacity
-          style={styles.logoutButton}
-          activeOpacity={0.8}
-          onPress={handleLogout}
+          style={styles.backButton}
+          onPress={() => router.back()}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
         >
-          <Text style={styles.logoutText}>Keluar dari Akun</Text>
+          <Svg width={20} height={20} viewBox="0 0 16 16" fill={PRIMARY}>
+            <Path d="M11.354 1.646a.5.5 0 0 1 0 .708L5.707 8l5.647 5.646a.5.5 0 0 1-.708.708l-6-6a.5.5 0 0 1 0-.708l6-6a.5.5 0 0 1 .708 0z" />
+          </Svg>
+        </TouchableOpacity>
+        <Text style={styles.headerTitle}>Profil</Text>
+        <View style={styles.headerSpacer} />
+      </View>
+
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        {/* ── Kartu profil ── */}
+        <View style={styles.heroCard}>
+          <View style={styles.avatarWrap}>
+            <FigmaAssetIcon
+              source={require("@/assets/images/figma/profile-circle.svg")}
+              size={76}
+            />
+          </View>
+          <View style={styles.heroInfo}>
+            <Text style={styles.heroName}>
+              {user?.name || "Pelanggan SAFO"}
+            </Text>
+            <Text style={styles.heroPhone}>{user?.phone || "-"}</Text>
+          </View>
+        </View>
+
+        {/* ── Kartu VIP ── */}
+        <TouchableOpacity
+          style={styles.vipCard}
+          activeOpacity={0.7}
+          onPress={() => router.push("/(customer)/vip")}
+        >
+          <View style={styles.vipIconWrap}>
+            <Image
+              source={require("@/assets/images/figma/vip-crown.png")}
+              style={styles.vipCrown}
+              resizeMode="contain"
+            />
+          </View>
+          <View style={styles.vipInfo}>
+            <Text style={styles.vipLabel}>VIP</Text>
+            <Text
+              style={[styles.vipStatus, !isVip && styles.vipStatusInactive]}
+            >
+              {isVip ? "Aktif" : "Nonaktif"}
+            </Text>
+          </View>
+          <Text style={styles.chevron}>›</Text>
         </TouchableOpacity>
 
-        {/* Version info */}
-        <Text style={styles.versionText}>SAFO App v1.0.0</Text>
+        {/* ── Informasi Pribadi ── */}
+        <View style={styles.card}>
+          <View style={styles.cardHeader}>
+            <View style={styles.cardHeaderIcon}>
+              <FigmaAssetIcon
+                source={require("@/assets/images/figma/profile-person.svg")}
+                size={20}
+              />
+            </View>
+            <Text style={styles.cardHeaderTitle}>Informasi Pribadi</Text>
+            <TouchableOpacity
+              style={styles.editButton}
+              activeOpacity={0.7}
+              onPress={() => router.push("/(customer)/location-picker")}
+            >
+              <FigmaAssetIcon
+                source={require("@/assets/images/figma/edit-pencil.svg")}
+                size={14}
+              />
+              <Text style={styles.editText}>Edit</Text>
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.infoRow}>
+            <View style={styles.infoIconWrap}>
+              <FigmaAssetIcon
+                source={require("@/assets/images/figma/location-pin-outline.svg")}
+                size={16}
+              />
+            </View>
+            <Text style={styles.infoText}>
+              {activeLocation?.address || "Alamat belum diatur"}
+            </Text>
+            <Text style={styles.chevron}>›</Text>
+          </View>
+
+          <View style={styles.infoRow}>
+            <View style={styles.infoIconWrap}>
+              <FigmaAssetIcon
+                source={require("@/assets/images/figma/phone.svg")}
+                size={14}
+              />
+            </View>
+            <Text style={styles.infoText}>{user?.phone || "-"}</Text>
+            <Text style={styles.chevron}>›</Text>
+          </View>
+
+          <View style={[styles.infoRow, styles.infoRowLast]}>
+            <View style={styles.infoIconWrap}>
+              <FigmaAssetIcon
+                source={require("@/assets/images/figma/mail-outline.svg")}
+                size={16}
+              />
+            </View>
+            <Text style={[styles.infoText, styles.infoEmail]} numberOfLines={1}>
+              {user?.email || "-"}
+            </Text>
+            <Text style={styles.chevron}>›</Text>
+          </View>
+        </View>
+
+        {/* ── Bantuan ── */}
+        <View style={styles.card}>
+          <View style={styles.cardHeader}>
+            <View style={styles.cardHeaderIcon}>
+              <FigmaAssetIcon
+                source={require("@/assets/images/figma/customer-service.svg")}
+                size={18}
+              />
+            </View>
+            <Text style={styles.cardHeaderTitle}>Bantuan</Text>
+          </View>
+
+          <TouchableOpacity
+            style={styles.infoRow}
+            activeOpacity={0.7}
+            onPress={() =>
+              Alert.alert(
+                "Pusat Bantuan",
+                "Kunjungi support@safo.id untuk bantuan.",
+              )
+            }
+          >
+            <View style={styles.infoIconWrap}>
+              <FigmaAssetIcon
+                source={require("@/assets/images/figma/help-circle.svg")}
+                size={16}
+              />
+            </View>
+            <Text style={styles.infoText}>Pusat Bantuan</Text>
+            <Text style={styles.chevron}>›</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[styles.infoRow, styles.infoRowLast]}
+            activeOpacity={0.7}
+            onPress={() =>
+              Alert.alert("Chat Admin", "Hubungi admin SAFO melalui WhatsApp.")
+            }
+          >
+            <View style={styles.infoIconWrap}>
+              <FigmaAssetIcon
+                source={require("@/assets/images/figma/chat.svg")}
+                size={13}
+              />
+            </View>
+            <Text style={styles.infoText}>Chat Admin</Text>
+            <Text style={styles.chevron}>›</Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* ── Logout Button ── */}
+        <TouchableOpacity
+          style={[
+            styles.logoutButton,
+            isLoggingOut && styles.logoutButtonDisabled,
+          ]}
+          activeOpacity={0.8}
+          onPress={handleLogout}
+          disabled={isLoggingOut}
+        >
+          {isLoggingOut ? (
+            <ActivityIndicator size="small" color={ERROR_TEXT} />
+          ) : (
+            <Text style={styles.logoutText}>Keluar dari Akun</Text>
+          )}
+        </TouchableOpacity>
       </ScrollView>
     </SafeAreaView>
   );
@@ -157,138 +275,221 @@ export default function CustomerProfile() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#ffffff',
+    backgroundColor: WHITE,
   },
   scrollContent: {
-    paddingHorizontal: 20,
+    paddingHorizontal: 30,
     paddingTop: 12,
-    paddingBottom: 40,
+    paddingBottom: 24,
   },
+
   header: {
-    marginBottom: 20,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 28,
+    paddingVertical: 10,
+    backgroundColor: WHITE,
+  },
+  backButton: {
+    width: 28,
+    alignItems: "flex-start",
+    justifyContent: "center",
   },
   headerTitle: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: TEXT_DARK,
+    fontSize: 20,
+    fontWeight: "700",
+    color: "#000000",
+    marginLeft: 14,
   },
-  profileCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    padding: 16,
-    borderRadius: 16,
-    backgroundColor: '#f9fafb',
-    borderWidth: 1,
-    borderColor: '#f0f2f5',
-    marginBottom: 24,
+  headerSpacer: {
+    flex: 1,
+  },
+
+  heroCard: {
+    height: 120,
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 18,
+    borderRadius: 10,
+    backgroundColor: PRIMARY,
+    marginBottom: 27,
+    shadowColor: "#000000",
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.18,
+    shadowRadius: 4,
+    elevation: 2,
   },
   avatarWrap: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: PRIMARY_LIGHT,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 14,
+    width: 76,
+    height: 76,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 16,
   },
-  avatarText: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: PRIMARY,
-  },
-  profileInfo: {
+  heroInfo: {
     flex: 1,
   },
-  nameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  heroName: {
+    fontSize: 19,
+    fontWeight: "700",
+    color: WHITE,
   },
-  userName: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: TEXT_DARK,
-    flexShrink: 1,
+  heroPhone: {
+    fontSize: 11,
+    color: WHITE,
+    marginTop: 3,
   },
-  vipBadge: {
-    backgroundColor: GOLD_LIGHT,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
+
+  vipCard: {
+    height: 72,
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: PRIMARY_LIGHT,
     borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#fde68a',
+    paddingHorizontal: 15,
+    marginBottom: 26,
+    shadowColor: "#000000",
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.16,
+    shadowRadius: 4,
+    elevation: 2,
   },
-  vipText: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: GOLD,
+  vipIconWrap: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    backgroundColor: PRIMARY,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 15,
   },
-  userEmail: {
-    fontSize: 13,
-    color: TEXT_MUTED,
-    marginTop: 2,
+  vipCrown: {
+    width: 24,
+    height: 24,
+    tintColor: WHITE,
   },
-  userPhone: {
-    fontSize: 12,
-    color: TEXT_MUTED,
+  vipInfo: {
+    flex: 1,
+  },
+  vipLabel: {
+    fontSize: 14,
+    fontWeight: "700",
+    color: "#000000",
+  },
+  vipStatus: {
+    fontSize: 11,
+    color: PRIMARY,
+    fontWeight: "500",
     marginTop: 1,
   },
-  section: {
-    marginBottom: 24,
-  },
-  sectionHeader: {
-    fontSize: 13,
-    fontWeight: '600',
+  vipStatusInactive: {
     color: TEXT_MUTED,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 10,
   },
-  menuItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 13,
-    paddingHorizontal: 14,
-    borderRadius: 12,
-    backgroundColor: '#ffffff',
+
+  card: {
+    backgroundColor: WHITE,
+    borderRadius: 10,
     borderWidth: 1,
-    borderColor: BORDER_COLOR,
-    marginBottom: 8,
+    borderColor: BORDER,
+    paddingHorizontal: 14,
+    paddingTop: 8,
+    paddingBottom: 4,
+    marginBottom: 26,
+    shadowColor: "#000000",
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.13,
+    shadowRadius: 4,
+    elevation: 1,
   },
-  menuIconWrap: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
+  cardHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: 37,
+    paddingBottom: 7,
+    borderBottomWidth: 1,
+    borderBottomColor: "#eaeaea",
+  },
+  cardHeaderIcon: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: PRIMARY_LIGHT,
+    alignItems: "center",
+    justifyContent: "center",
     marginRight: 12,
   },
-  menuLabel: {
+  cardHeaderTitle: {
     flex: 1,
-    fontSize: 14,
-    fontWeight: '500',
-    color: TEXT_DARK,
+    fontSize: 13,
+    fontWeight: "700",
+    color: "#000000",
+  },
+  editButton: {
+    width: 42,
+    height: 24,
+    borderRadius: 10,
+    backgroundColor: "#eaeaea",
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 2,
+  },
+  editText: {
+    fontSize: 10,
+    color: PRIMARY,
+  },
+
+  infoRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    minHeight: 29,
+    borderBottomWidth: 1,
+    borderBottomColor: "#f2f2f2",
+  },
+  infoRowLast: {
+    borderBottomWidth: 0,
+  },
+  infoIconWrap: {
+    width: 20,
+    height: 20,
+    alignItems: "center",
+    justifyContent: "center",
+    marginRight: 10,
+  },
+  infoText: {
+    flex: 1,
+    fontSize: 10,
+    color: "#000000",
+  },
+  infoEmail: {
+    color: PRIMARY,
   },
   chevron: {
     fontSize: 18,
-    color: '#9ca3af',
+    color: "#B0B0B0",
+    marginLeft: 8,
   },
+
   logoutButton: {
-    marginTop: 12,
-    backgroundColor: '#fee2e2',
-    paddingVertical: 14,
-    borderRadius: 12,
-    alignItems: 'center',
+    height: 43,
+    marginTop: -16,
+    backgroundColor: ERROR_BG,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 8,
+    shadowColor: "#000000",
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.16,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  logoutButtonDisabled: {
+    opacity: 0.6,
   },
   logoutText: {
     fontSize: 14,
-    fontWeight: '600',
-    color: '#dc2626',
-  },
-  versionText: {
-    textAlign: 'center',
-    fontSize: 12,
-    color: '#9ca3af',
-    marginTop: 24,
+    fontWeight: "600",
+    color: ERROR_TEXT,
   },
 });

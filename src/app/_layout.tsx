@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 import 'react-native-reanimated';
 
 import { useAuthStore } from '@/stores/auth.store';
+import { setSessionExpiredCallback } from '@/services/api';
 import { useColorScheme } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
@@ -23,11 +24,22 @@ export default function RootLayout() {
   const isLoading = useAuthStore((state) => state.isLoading);
   const role = useAuthStore((state) => state.user?.role);
   const restoreSession = useAuthStore((state) => state.restoreSession);
+  const clearAuth = useAuthStore((state) => state.clearAuth);
+
+  // ── Daftarkan session-expired callback ke Axios interceptor ─────────────
+  // Dipanggil oleh api.ts saat refresh token gagal (session benar-benar berakhir).
+  // Callback ini clear Zustand state + paksa redirect ke login tanpa spam backend logout.
+  useEffect(() => {
+    setSessionExpiredCallback(async () => {
+      await clearAuth({ skipBackend: true });
+      // router.replace dipastikan jalan di luar React render cycle
+      router.replace('/(auth)/login');
+    });
+  }, [clearAuth, router]);
 
   useEffect(() => {
     restoreSession();
   }, []);
-
   useEffect(() => {
     if (isLoading) return;
 
@@ -39,8 +51,8 @@ export default function RootLayout() {
     const inProtectedRoute = !inAuthGroup && !inLandingPage;
 
     if (!isAuthenticated && inProtectedRoute) {
-      // Unauthenticated user mencoba akses halaman protected → redirect ke landing
-      router.replace('/');
+      // Unauthenticated user mencoba akses halaman protected → redirect ke login
+      router.replace('/(auth)/login');
     } else if (isAuthenticated && inAuthGroup) {
       // Redirect sesuai role jika pengguna sudah terautentikasi tapi masih di grup auth
       if (role === 'customer') {
@@ -59,7 +71,10 @@ export default function RootLayout() {
       <AnimatedSplashOverlay />
       <Stack screenOptions={{ headerShown: false }}>
         {/* Landing page — publik, selalu tampil pertama kali */}
-        <Stack.Screen name="index" options={{ headerShown: false }} />
+        <Stack.Screen
+          name="index"
+          options={{ headerShown: false, statusBarStyle: "dark" }}
+        />
         <Stack.Screen name="(auth)" options={{ headerShown: false }} />
         <Stack.Screen name="(customer)" options={{ headerShown: false }} />
         <Stack.Screen name="(mitra)" options={{ headerShown: false }} />

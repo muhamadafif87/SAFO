@@ -1,15 +1,53 @@
 import { storage } from "@/utils/storage";
 import axios, { AxiosError, InternalAxiosRequestConfig } from "axios";
+import Constants from "expo-constants";
+import { Platform } from "react-native";
 
 // ── Config ────────────────────────────────────────────────────────────────
-// Change to your machine's local IP when testing on physical device
-// e.g. 'http://192.168.1.x:3000' for LAN testing
+const getDevApiUrl = () => {
+  if (Platform.OS !== "web") {
+    const host = Constants.expoConfig?.hostUri?.split(":")[0];
+    if (host && host !== "localhost") {
+      return `http://${host}:3000/api`;
+    }
+  }
+  return (
+    process.env.EXPO_PUBLIC_API_URL ??
+    "https://safo-production-076e7d13.up.railway.app/api"
+  );
+};
+
+const DEV_API_URL = getDevApiUrl();
+
 const BASE_URL = __DEV__
-  ? "http://192.168.100.202:3000/api"
-  : "https://api.safo.app/api";
+  ? DEV_API_URL
+  : "https://safo-production-076e7d13.up.railway.app/api";
 
 const TOKEN_KEY_ACCESS = "safo_access_token";
 const TOKEN_KEY_REFRESH = "safo_refresh_token";
+
+// ── Session Expired Callback ──────────────────────────────────────────────
+// Didaftarkan oleh _layout.tsx saat mount agar interceptor bisa memicu
+// clearAuth() + navigasi ke /login tanpa circular import ke Zustand/Router.
+type SessionExpiredCallback = () => void;
+let _onSessionExpired: SessionExpiredCallback | null = null;
+let _isSessionExpiredHandled = false;
+
+export function setSessionExpiredCallback(cb: SessionExpiredCallback): void {
+  _onSessionExpired = cb;
+}
+
+export function resetSessionExpiredFlag(): void {
+  _isSessionExpiredHandled = false;
+}
+
+function triggerSessionExpired(): void {
+  if (_isSessionExpiredHandled) return;
+  _isSessionExpiredHandled = true;
+  if (_onSessionExpired) {
+    _onSessionExpired();
+  }
+}
 
 // ── Axios Instance ────────────────────────────────────────────────────────
 export const api = axios.create({
@@ -33,10 +71,10 @@ api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
 
 // ── Response Interceptor — Auto Refresh Token ─────────────────────────────
 let isRefreshing = false;
-let pendingQueue: Array<{
+let pendingQueue: {
   resolve: (token: string) => void;
   reject: (err: unknown) => void;
-}> = [];
+}[] = [];
 
 const processQueue = (error: unknown, token: string | null = null) => {
   pendingQueue.forEach(({ resolve, reject }) => {
@@ -53,10 +91,12 @@ api.interceptors.response.use(
       _retry?: boolean;
     };
 
-    // Do not attempt to refresh if the 401 error is from login or register endpoints
+    // Do not attempt to refresh if the 401 error is from auth lifecycle endpoints
     const isAuthEndpoint =
       originalRequest.url?.includes("/auth/login") ||
-      originalRequest.url?.includes("/auth/register");
+      originalRequest.url?.includes("/auth/register") ||
+      originalRequest.url?.includes("/auth/refresh") ||
+      originalRequest.url?.includes("/auth/logout");
 
     if (
       error.response?.status === 401 &&
@@ -84,8 +124,25 @@ api.interceptors.response.use(
           refreshToken,
         });
 
-        const newAccessToken: string = data.data.accessToken;
+        const newAccessToken: string | undefined =
+          data.tokens?.accessToken ??
+          data.data?.accessToken ??
+          data.accessToken;
+        const newRefreshToken: string | undefined =
+          data.tokens?.refreshToken ??
+          data.data?.refreshToken ??
+          data.refreshToken;
+
+        if (!newAccessToken) {
+          throw new Error("Invalid token refresh payload structure");
+        }
+
         await storage.setItemAsync(TOKEN_KEY_ACCESS, newAccessToken);
+        if (newRefreshToken) {
+          await storage.setItemAsync(TOKEN_KEY_REFRESH, newRefreshToken);
+        }
+
+        _isSessionExpiredHandled = false;
         processQueue(null, newAccessToken);
         originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
         return api(originalRequest);
@@ -94,6 +151,8 @@ api.interceptors.response.use(
         // Clear tokens — session expired
         await storage.deleteItemAsync(TOKEN_KEY_ACCESS);
         await storage.deleteItemAsync(TOKEN_KEY_REFRESH);
+        // Notify app to clear auth state and redirect to login
+        triggerSessionExpired();
         return Promise.reject(refreshError);
       } finally {
         isRefreshing = false;

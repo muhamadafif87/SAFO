@@ -1,373 +1,569 @@
-import React, { useEffect, useState } from 'react';
+import { productService } from "@/services/product.service";
+import { useCartStore } from "@/stores/cart.store";
+import type { Product } from "@/types";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
+import { useCallback, useState } from "react";
 import {
-  View,
-  Text,
-  StyleSheet,
-  SafeAreaView,
   ActivityIndicator,
   Alert,
-  ScrollView,
-  TouchableOpacity,
+  Dimensions,
   Image,
-} from 'react-native';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-import { productService } from '@/services/product.service';
-import type { Product } from '@/types';
-import { Colors, Spacing, FontSize, FontWeight, BorderRadius } from '@/constants/typography';
-import { useCartStore } from '@/stores/cart.store';
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Path } from "react-native-svg";
+
+// ─── Design Tokens (from Figma node 2:2) ───────────────────────────────────────
+const PRIMARY = "#00615F";
+const PRIMARY_LIGHT = "#CEE7E5";
+const WHITE = "#FFFFFF";
+const TEXT_BLACK = "#000000";
+const TEXT_DARK = "#363434";
+const TEXT_MUTED = "#685A5A";
+const TEXT_STRIKE = "#B9B9B9";
+const INPUT_BG = "#F3F3F3";
+const DIVIDER = "#EAEAEA";
+const DANGER_RED = "#FF0000";
+const GRAY_400 = "#9CA3AF";
+
+const { width: SCREEN_WIDTH } = Dimensions.get("window");
 
 export default function ProductDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
+  const insets = useSafeAreaInsets();
 
   const [product, setProduct] = useState<Product | null>(null);
   const [loading, setLoading] = useState(true);
   const [quantity, setQuantity] = useState(1);
+  const [note, setNote] = useState("");
 
-  const { addItem, forceAddItem, getItemQty, getTotalItems } = useCartStore();
-  const cartQty = product ? getItemQty(product.id) : 0;
+  const { addItem, forceAddItem } = useCartStore();
+  const [imgSrc, setImgSrc] = useState<string>("");
 
-  useEffect(() => {
-    (async () => {
-      try {
-        if (!id) return;
-        const data = await productService.getById(id);
-        setProduct(data);
-      } catch (err: any) {
-        Alert.alert('Error', err.response?.data?.message || 'Gagal memuat produk');
-        router.back();
-      } finally {
-        setLoading(false);
-      }
-    })();
-  }, [id]);
+  // Refresh data produk setiap kali screen ini mendapat focus,
+  // sehingga stok selalu up-to-date setelah user balik dari checkout.
+  useFocusEffect(
+    useCallback(() => {
+      if (!id) return;
+      setLoading(true);
+      productService
+        .getById(id)
+        .then((data) => {
+          setProduct(data);
+          if (data?.photoUrl) {
+            setImgSrc(data.photoUrl);
+          }
+        })
+        .catch((err: any) => {
+          Alert.alert("Error", err.message || "Gagal memuat produk");
+          router.back();
+        })
+        .finally(() => setLoading(false));
+    }, [id]),
+  );
 
-  const handleAddToCart = () => {
+  const handleAddToCart = (directCheckout = false) => {
     if (!product) return;
 
     const result = addItem(product, quantity);
 
-    if (result === 'mitra_conflict') {
+    if (result === "mitra_conflict") {
       Alert.alert(
-        'Ganti Toko?',
-        'Cart kamu berisi produk dari toko lain. Apakah kamu ingin mengosongkan cart dan mulai pesanan dari toko ini?',
+        "Ganti Toko?",
+        "Cart kamu berisi produk dari toko lain. Apakah kamu ingin mengosongkan cart dan mulai pesanan dari toko ini?",
         [
-          { text: 'Batal', style: 'cancel' },
+          { text: "Batal", style: "cancel" },
           {
-            text: 'Ganti Toko',
-            style: 'destructive',
+            text: "Ganti Toko",
+            style: "destructive",
             onPress: () => {
               forceAddItem(product, quantity);
-              Alert.alert('Ditambahkan!', `${product.name} (x${quantity}) ditambahkan ke pesanan.`);
+              if (directCheckout) {
+                router.push("/(customer)/checkout");
+              } else {
+                Alert.alert(
+                  "Ditambahkan!",
+                  `${product.name} (x${quantity}) ditambahkan ke pesanan.`,
+                );
+                router.back();
+              }
             },
           },
-        ]
+        ],
       );
       return;
     }
 
-    const msg = result === 'updated'
-      ? `Qty ${product.name} diperbarui.`
-      : `${product.name} (x${quantity}) ditambahkan ke pesanan!`;
-    Alert.alert('Berhasil', msg);
+    if (directCheckout) {
+      router.push("/(customer)/checkout");
+    } else {
+      Alert.alert(
+        "Berhasil",
+        `${product.name} (x${quantity}) ditambahkan ke pesanan!`,
+      );
+      router.back();
+    }
   };
 
   if (loading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color={Colors.primary[500]} />
+        <ActivityIndicator size="large" color={PRIMARY} />
       </View>
     );
   }
 
   if (!product) return null;
 
-  const discountPercent = Math.round(
-    ((Number(product.originalPrice) - Number(product.discountPrice)) / Number(product.originalPrice)) * 100
+  const discountAmount = Math.max(
+    0,
+    Number(product.originalPrice) - Number(product.discountPrice),
   );
 
-  const formatTime = (iso: string) =>
-    new Date(iso).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+  const formatTime = (iso?: string | null) => {
+    if (!iso) return "--.--";
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return iso;
+    return d
+      .toLocaleTimeString("id-ID", {
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+      .replace(":", ".");
+  };
 
-  const isPickupActive =
-    new Date() >= new Date(product.pickupWindowStart) &&
-    new Date() <= new Date(product.pickupWindowEnd);
+  const maxQty = Math.max(1, Math.min(product.stock, 99));
+  const isSoldOut = product.stock <= 0 || product.status === "sold_out";
 
-  const isSoldOut = product.stock <= 0 || product.status === 'sold_out';
-  const maxQty = Math.min(product.stock, 10);
+  const ratingValue = product.avgRating
+    ? Number(product.avgRating).toFixed(1).replace(".", ",")
+    : "4,8";
+  const reviewCount = product.reviewCount ?? 120;
 
   return (
-    <SafeAreaView style={styles.container}>
-      {/* Back button */}
-      <View style={styles.topBar}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-          <Text style={styles.backText}>← Kembali</Text>
-        </TouchableOpacity>
-        {getTotalItems() > 0 && (
+    <View style={styles.container}>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+      >
+        {/* Full Width Image Header */}
+        <View style={styles.imageContainer}>
+          <Image
+            source={{
+              uri:
+                imgSrc ||
+                product.photoUrl ||
+                "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=600&q=80",
+            }}
+            style={styles.image}
+            resizeMode="cover"
+            onError={() => {
+              setImgSrc(
+                "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?auto=format&fit=crop&w=600&q=80",
+              );
+            }}
+          />
+
+          {/* Back Button (Teal Chevron) */}
           <TouchableOpacity
-            style={styles.cartBtn}
-            onPress={() => router.push('/(customer)/checkout')}
+            style={[styles.backBtn, { top: Math.max(insets.top + 6, 20) }]}
+            onPress={() => router.back()}
+            activeOpacity={0.7}
+            hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
           >
-            <Text style={styles.cartBtnText}>🛒 Lihat Pesanan ({getTotalItems()})</Text>
+            <Text style={styles.backBtnText}>
+              <Svg
+                width={16}
+                height={16}
+                fill="currentColor"
+                className="bi bi-chevron-left"
+                viewBox="0 0 16 16"
+              >
+                <Path
+                  fillRule="evenodd"
+                  d="M11.354 1.646a.5.5 0 010 .708L5.707 8l5.647 5.646a.5.5 0 01-.708.708l-6-6a.5.5 0 010-.708l6-6a.5.5 0 01.708 0"
+                />
+              </Svg>
+            </Text>
           </TouchableOpacity>
-        )}
-      </View>
-
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        {/* Product image */}
-        {product.photoUrl ? (
-          <Image source={{ uri: product.photoUrl }} style={styles.productImage} resizeMode="cover" />
-        ) : (
-          <View style={styles.imagePlaceholder}>
-            <Text style={styles.imagePlaceholderIcon}>🍱</Text>
-          </View>
-        )}
-
-        {/* Discount badge */}
-        <View style={styles.discountBadge}>
-          <Text style={styles.discountBadgeText}>-{discountPercent}%</Text>
         </View>
 
-        {/* Mitra info */}
-        <View style={styles.mitraSection}>
-          <Text style={styles.mitraName}>{product.mitra?.businessName}</Text>
-          <Text style={styles.address}>{product.mitra?.address}</Text>
-          {product.mitra?.distanceKm !== undefined && (
-            <Text style={styles.distance}>📍 {product.mitra.distanceKm.toFixed(1)} km dari lokasi kamu</Text>
-          )}
-        </View>
+        {/* Content Sheet (overlapping image) */}
+        <View style={styles.sheet}>
+          {/* Title */}
+          <Text style={styles.title}>{product.name}</Text>
 
-        {/* Product details */}
-        <View style={styles.details}>
-          <Text style={styles.productName}>{product.name}</Text>
-          {product.description && (
-            <Text style={styles.description}>{product.description}</Text>
-          )}
-
-          {/* Price */}
-          <View style={styles.priceRow}>
-            <View>
-              <Text style={styles.originalPrice}>Rp {Number(product.originalPrice).toLocaleString('id-ID')}</Text>
-              <Text style={styles.discountPrice}>Rp {Number(product.discountPrice).toLocaleString('id-ID')}</Text>
-            </View>
-            <View style={[styles.stockBadge, isSoldOut && styles.stockBadgeSoldOut]}>
-              <Text style={[styles.stockText, isSoldOut && styles.stockTextSoldOut]}>
-                {isSoldOut ? 'Habis' : `Sisa ${product.stock}`}
+          {/* Subtitle Row (Mitra Name + Rating) */}
+          <View style={styles.mitraRow}>
+            <Text style={styles.mitraName}>
+              {product.mitra?.businessName || "Mitra"}
+            </Text>
+            <View style={styles.ratingWrap}>
+              <Image
+                source={require("@/assets/images/figma/rating-star.png")}
+                style={styles.starIcon}
+                resizeMode="contain"
+              />
+              <Text style={styles.ratingText}>
+                {ratingValue} ({reviewCount})
               </Text>
             </View>
           </View>
 
-          {/* Pickup window */}
-          <View style={[styles.timeBox, isPickupActive && styles.timeBoxActive]}>
-            <Text style={styles.timeLabel}>⏰ Waktu Pengambilan</Text>
-            <Text style={styles.timeValue}>
-              {formatTime(product.pickupWindowStart)} – {formatTime(product.pickupWindowEnd)}
-            </Text>
-            {isPickupActive && (
-              <Text style={styles.timeActive}>● Sedang Berlangsung</Text>
+          {/* Price Row */}
+          <View style={styles.priceRow}>
+            <View style={styles.priceLeft}>
+              <Text style={styles.discountPrice}>
+                Rp {Number(product.discountPrice).toLocaleString("id-ID")}
+              </Text>
+              {Number(product.originalPrice) >
+                Number(product.discountPrice) && (
+                  <Text style={styles.originalPrice}>
+                    Rp{Number(product.originalPrice).toLocaleString("id-ID")}
+                  </Text>
+                )}
+            </View>
+            {discountAmount > 0 && (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>
+                  Hemat Rp {discountAmount.toLocaleString("id-ID")}
+                </Text>
+              </View>
             )}
           </View>
-        </View>
 
-        <View style={{ height: 160 }} />
-      </ScrollView>
+          {/* Description Section */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Deskripsi</Text>
+            <Text style={styles.descText}>
+              {product.description || "Tidak ada deskripsi."}
+            </Text>
+          </View>
 
-      {/* Bottom bar */}
-      {!isSoldOut && (
-        <View style={styles.bottomBar}>
-          {/* Qty selector */}
+          <View style={styles.divider} />
+
+          {/* Info Rows */}
+          <View style={styles.infoRow}>
+            <Text style={styles.infoLabel}>Sisa Stok</Text>
+            <Text style={styles.stockValue}>{product.stock}</Text>
+          </View>
+
+          <View style={styles.infoRow}>
+            <Text style={styles.infoLabel}>Waktu Pickup</Text>
+            <Text style={styles.infoValue}>
+              {formatTime(product.pickupWindowStart)} -{" "}
+              {formatTime(product.pickupWindowEnd)} WIB
+            </Text>
+          </View>
+
+          <View style={styles.infoRow}>
+            <Text style={styles.infoLabel}>Lokasi Toko</Text>
+            <Text
+              style={[styles.infoValue, styles.locationText]}
+              numberOfLines={2}
+            >
+              {product.mitra?.address || "-"}
+            </Text>
+          </View>
+
+          <View style={styles.divider} />
+
+          {/* Quantity Section */}
           <View style={styles.qtyRow}>
-            <Text style={styles.qtyLabel}>Jumlah</Text>
+            <Text style={styles.sectionTitle}>Jumlah Pesanan</Text>
             <View style={styles.qtyControls}>
               <TouchableOpacity
                 style={styles.qtyBtn}
                 onPress={() => setQuantity(Math.max(1, quantity - 1))}
+                activeOpacity={0.7}
               >
-                <Text style={styles.qtyBtnText}>−</Text>
+                <Text style={styles.qtyBtnText}>-</Text>
               </TouchableOpacity>
-              <Text style={styles.qtyValue}>{quantity}</Text>
+              <Text style={styles.qtyNumber}>{quantity}</Text>
               <TouchableOpacity
                 style={styles.qtyBtn}
                 onPress={() => setQuantity(Math.min(maxQty, quantity + 1))}
+                activeOpacity={0.7}
               >
                 <Text style={styles.qtyBtnText}>+</Text>
               </TouchableOpacity>
             </View>
           </View>
 
-          {cartQty > 0 && (
-            <Text style={styles.alreadyInCart}>✓ {cartQty} sudah di pesanan</Text>
-          )}
+          <View style={styles.divider} />
 
-          <TouchableOpacity
-            style={styles.addBtn}
-            onPress={handleAddToCart}
-            activeOpacity={0.85}
-          >
-            <Text style={styles.addBtnText}>
-              Tambah ke Pesanan · Rp {(Number(product.discountPrice) * quantity).toLocaleString('id-ID')}
-            </Text>
-          </TouchableOpacity>
+          {/* Note Section */}
+          <View style={styles.noteSection}>
+            <Text style={styles.sectionTitle}>Catatan Pesanan</Text>
+            <TextInput
+              style={styles.noteInput}
+              placeholder="Contoh : tidak pedas, tambah alat makan"
+              placeholderTextColor="#8E8E93"
+              value={note}
+              onChangeText={setNote}
+            />
+          </View>
         </View>
-      )}
-    </SafeAreaView>
+      </ScrollView>
+
+      {/* Bottom Sticky Button */}
+      <View
+        style={[
+          styles.bottomBar,
+          { paddingBottom: Math.max(insets.bottom, 16) },
+        ]}
+      >
+        {isSoldOut ? (
+          <View style={[styles.submitBtn, styles.submitBtnDisabled]}>
+            <Text style={styles.submitBtnText}>Stok Habis</Text>
+          </View>
+        ) : (
+          <TouchableOpacity
+            style={styles.submitBtn}
+            onPress={() => handleAddToCart(false)}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.submitBtnText}>Masukkan Keranjang</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.neutral[50] },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
-  scroll: { paddingBottom: Spacing[4] },
-
-  topBar: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: Spacing[4],
-    paddingVertical: Spacing[3],
-    backgroundColor: Colors.neutral[0],
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.neutral[100],
+  container: {
+    flex: 1,
+    backgroundColor: WHITE,
   },
-  backBtn: { padding: Spacing[1] },
-  backText: { fontSize: FontSize.md, color: Colors.primary[600], fontWeight: FontWeight.medium },
-  cartBtn: {
-    backgroundColor: Colors.primary[600],
-    paddingHorizontal: Spacing[3],
-    paddingVertical: Spacing[2],
-    borderRadius: BorderRadius.full,
+  center: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: WHITE,
   },
-  cartBtnText: { fontSize: FontSize.sm, color: '#fff', fontWeight: FontWeight.bold },
-
-  productImage: {
-    width: '100%',
-    height: 240,
+  scrollContent: {
+    paddingBottom: 100, // Space for bottom button
   },
-  imagePlaceholder: {
-    width: '100%',
-    height: 240,
-    backgroundColor: Colors.neutral[100],
-    alignItems: 'center',
-    justifyContent: 'center',
+  imageContainer: {
+    width: SCREEN_WIDTH,
+    height: 283,
+    position: "relative",
   },
-  imagePlaceholderIcon: { fontSize: 80 },
-
-  discountBadge: {
-    position: 'absolute',
-    top: 56,
-    right: Spacing[4],
-    backgroundColor: Colors.secondary[500],
-    paddingHorizontal: Spacing[3],
-    paddingVertical: Spacing[1],
-    borderRadius: BorderRadius.full,
+  image: {
+    width: "100%",
+    height: "100%",
   },
-  discountBadgeText: { color: '#fff', fontSize: FontSize.sm, fontWeight: FontWeight.bold },
-
-  mitraSection: {
-    backgroundColor: Colors.neutral[0],
-    padding: Spacing[4],
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.neutral[100],
+  backBtn: {
+    position: "absolute",
+    left: 20,
+    width: 32,
+    height: 32,
+    justifyContent: "center",
+    alignItems: "center",
+    zIndex: 10,
   },
-  mitraName: { fontSize: FontSize.lg, fontWeight: FontWeight.bold, color: Colors.neutral[900] },
-  address: { fontSize: FontSize.sm, color: Colors.neutral[500], marginTop: 2 },
-  distance: { fontSize: FontSize.sm, color: Colors.primary[600], marginTop: Spacing[1] },
-
-  details: {
-    backgroundColor: Colors.neutral[0],
-    padding: Spacing[4],
-    marginTop: Spacing[2],
+  sheet: {
+    backgroundColor: WHITE,
+    borderTopLeftRadius: 16,
+    borderTopRightRadius: 16,
+    marginTop: -20, // Overlap the food image
+    paddingHorizontal: 24,
+    paddingTop: 20,
   },
-  productName: { fontSize: FontSize['2xl'], fontWeight: FontWeight.bold, color: Colors.neutral[900] },
-  description: { fontSize: FontSize.md, color: Colors.neutral[600], marginTop: Spacing[2], lineHeight: 22 },
-
+  title: {
+    fontSize: 24,
+    fontWeight: "700",
+    color: TEXT_BLACK,
+    marginBottom: 4,
+    letterSpacing: -0.4,
+  },
+  mitraRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 16,
+  },
+  mitraName: {
+    fontSize: 16,
+    color: TEXT_MUTED,
+    fontWeight: "500",
+  },
+  ratingWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  starIcon: {
+    width: 16,
+    height: 16,
+  },
+  ratingText: {
+    fontSize: 14,
+    fontWeight: "400",
+    color: TEXT_MUTED,
+  },
   priceRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
-    marginTop: Spacing[4],
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 20,
   },
-  originalPrice: { fontSize: FontSize.md, color: Colors.neutral[400], textDecorationLine: 'line-through' },
-  discountPrice: { fontSize: FontSize['3xl'], fontWeight: FontWeight.bold, color: Colors.primary[600] },
-
-  stockBadge: {
-    backgroundColor: Colors.secondary[100],
-    paddingHorizontal: Spacing[3],
-    paddingVertical: Spacing[1],
-    borderRadius: BorderRadius.full,
+  priceLeft: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    gap: 8,
   },
-  stockBadgeSoldOut: { backgroundColor: Colors.neutral[200] },
-  stockText: { color: Colors.secondary[700], fontSize: FontSize.sm, fontWeight: FontWeight.bold },
-  stockTextSoldOut: { color: Colors.neutral[500] },
-
-  timeBox: {
-    marginTop: Spacing[6],
-    backgroundColor: Colors.primary[50],
-    padding: Spacing[4],
-    borderRadius: BorderRadius.lg,
-    borderLeftWidth: 3,
-    borderLeftColor: Colors.primary[300],
+  discountPrice: {
+    fontSize: 24,
+    fontWeight: "700",
+    color: PRIMARY,
+    letterSpacing: -0.8,
   },
-  timeBoxActive: {
-    backgroundColor: Colors.secondary[50],
-    borderLeftColor: Colors.secondary[400],
+  originalPrice: {
+    fontSize: 15,
+    color: TEXT_STRIKE,
+    textDecorationLine: "line-through",
+    letterSpacing: -0.5,
   },
-  timeLabel: { fontSize: FontSize.sm, color: Colors.primary[700], marginBottom: Spacing[1] },
-  timeValue: { fontSize: FontSize.lg, fontWeight: FontWeight.bold, color: Colors.primary[900] },
-  timeActive: { fontSize: FontSize.xs, color: Colors.secondary[600], marginTop: Spacing[1] },
-
+  badge: {
+    backgroundColor: PRIMARY_LIGHT,
+    paddingHorizontal: 12,
+    height: 29,
+    borderRadius: 8,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  badgeText: {
+    fontSize: 13,
+    fontWeight: "600",
+    color: PRIMARY,
+    letterSpacing: -0.4,
+  },
+  section: {
+    marginBottom: 16,
+  },
+  sectionTitle: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: TEXT_DARK,
+    marginBottom: 6,
+    letterSpacing: -0.4,
+  },
+  descText: {
+    fontSize: 14,
+    color: TEXT_DARK,
+    lineHeight: 20,
+    letterSpacing: -0.4,
+  },
+  divider: {
+    height: 1,
+    backgroundColor: DIVIDER,
+    marginVertical: 14,
+  },
+  infoRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 12,
+  },
+  infoLabel: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: TEXT_DARK,
+    letterSpacing: -0.4,
+  },
+  stockValue: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: DANGER_RED,
+    letterSpacing: -0.4,
+  },
+  infoValue: {
+    fontSize: 14,
+    fontWeight: "500",
+    color: TEXT_DARK,
+    letterSpacing: -0.4,
+  },
+  locationText: {
+    flex: 1,
+    textAlign: "right",
+    marginLeft: 16,
+  },
+  qtyRow: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+  },
+  qtyControls: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  qtyBtn: {
+    width: 20,
+    height: 20,
+    backgroundColor: PRIMARY,
+    justifyContent: "center",
+    alignItems: "center",
+    borderRadius: 3,
+  },
+  qtyBtnText: {
+    color: WHITE,
+    fontSize: 14,
+    fontWeight: "700",
+    lineHeight: 16,
+    textAlign: "center",
+  },
+  qtyNumber: {
+    fontSize: 15,
+    fontWeight: "600",
+    color: TEXT_BLACK,
+    minWidth: 16,
+    textAlign: "center",
+  },
+  noteSection: {
+    marginBottom: 16,
+  },
+  noteInput: {
+    backgroundColor: INPUT_BG,
+    borderRadius: 6,
+    height: 46,
+    paddingHorizontal: 14,
+    fontSize: 12,
+    color: TEXT_DARK,
+  },
   bottomBar: {
-    position: 'absolute',
+    position: "absolute",
     bottom: 0,
     left: 0,
     right: 0,
-    backgroundColor: Colors.neutral[0],
-    padding: Spacing[4],
-    paddingBottom: Spacing[6],
+    backgroundColor: WHITE,
+    paddingTop: 12,
+    paddingHorizontal: 24,
     borderTopWidth: 1,
-    borderTopColor: Colors.neutral[200],
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -4 },
-    shadowOpacity: 0.06,
-    shadowRadius: 12,
-    elevation: 12,
+    borderTopColor: DIVIDER,
   },
-  qtyRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: Spacing[2],
+  submitBtn: {
+    backgroundColor: PRIMARY,
+    height: 52,
+    borderRadius: 6,
+    justifyContent: "center",
+    alignItems: "center",
   },
-  qtyLabel: { fontSize: FontSize.md, fontWeight: FontWeight.medium, color: Colors.neutral[700] },
-  qtyControls: { flexDirection: 'row', alignItems: 'center', gap: Spacing[2] },
-  qtyBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: BorderRadius.full,
-    backgroundColor: Colors.neutral[100],
-    alignItems: 'center',
-    justifyContent: 'center',
+  submitBtnDisabled: {
+    backgroundColor: GRAY_400,
   },
-  qtyBtnText: { fontSize: 20, color: Colors.neutral[700], lineHeight: 24 },
-  qtyValue: { width: 36, textAlign: 'center', fontSize: FontSize.lg, fontWeight: FontWeight.bold, color: Colors.neutral[900] },
-
-  alreadyInCart: {
-    fontSize: FontSize.sm,
-    color: Colors.secondary[600],
-    fontWeight: FontWeight.medium,
-    marginBottom: Spacing[3],
+  submitBtnText: {
+    color: WHITE,
+    fontSize: 18,
+    fontWeight: "700",
+    letterSpacing: -0.4,
   },
-
-  addBtn: {
-    backgroundColor: Colors.primary[600],
-    borderRadius: BorderRadius.xl,
-    paddingVertical: Spacing[4],
-    alignItems: 'center',
-    shadowColor: Colors.primary[600],
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.25,
-    shadowRadius: 8,
-    elevation: 6,
-  },
-  addBtnText: { fontSize: FontSize.md, fontWeight: FontWeight.bold, color: '#fff' },
 });
