@@ -2,8 +2,10 @@ import api from './api';
 import type {
   LoginRequest,
   RegisterCustomerRequest,
+  RegisterCustomerResponse,
   RegisterMitraRequest,
   AuthResponse,
+  GoogleLinkRequest,
   ApiResponse,
   User,
   MitraProfile,
@@ -22,10 +24,30 @@ export const authService = {
   },
 
   /**
-   * Register customer baru.
+   * Register customer baru. Backend langsung menerbitkan session (user + tokens)
+   * sehingga client bisa auto-login tanpa melewati layar login.
    */
-  registerCustomer: async (data: RegisterCustomerRequest): Promise<AuthResponse> => {
-    const res = await api.post<AuthResponse>('/auth/register/customer', data);
+  registerCustomer: async (
+    data: RegisterCustomerRequest,
+  ): Promise<RegisterCustomerResponse> => {
+    const res = await api.post<RegisterCustomerResponse>('/auth/register/customer', data);
+    return res.data;
+  },
+
+  /**
+   * Login / daftar dengan Google ID token.
+   * Error 409 `ACCOUNT_LINK_REQUIRED` → email milik akun SAFO lama; lanjutkan via `linkGoogle`.
+   */
+  googleAuth: async (idToken: string): Promise<AuthResponse> => {
+    const res = await api.post<AuthResponse>('/auth/google', { idToken });
+    return res.data;
+  },
+
+  /**
+   * Tautkan Google ke akun SAFO lama (verifikasi password), lalu login.
+   */
+  linkGoogle: async (data: GoogleLinkRequest): Promise<AuthResponse> => {
+    const res = await api.post<AuthResponse>('/auth/google/link', data);
     return res.data;
   },
 

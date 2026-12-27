@@ -24,6 +24,7 @@ import { Message } from './database/entities/message.entity';
 import { MessageAttachment } from './database/entities/message-attachment.entity';
 import { NotificationOutbox } from './database/entities/notification-outbox.entity';
 import { UserDevice } from './database/entities/user-device.entity';
+import { UserIdentity } from './database/entities/user-identity.entity';
 import { MitraModule } from './mitra/mitra.module';
 import { OrderModule } from './order/order.module';
 import { ProductModule } from './product/product.module';
@@ -77,6 +78,7 @@ import { PaymentModule } from './payment/payment.module';
           MessageAttachment,
           NotificationOutbox,
           UserDevice,
+          UserIdentity,
         ],
         synchronize: false,
         logging: config.get('NODE_ENV') === 'development',

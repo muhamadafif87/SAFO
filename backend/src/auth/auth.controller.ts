@@ -3,6 +3,7 @@ import { AuthService } from './auth.service';
 import { RegisterCustomerDto } from './dto/register-customer.dto';
 import { RegisterMitraDto } from './dto/register-mitra.dto';
 import { LoginDto } from './dto/login.dto';
+import { GoogleAuthDto, GoogleLinkDto } from './dto/google-auth.dto';
 import { Public } from './decorators/public.decorator';
 
 @Controller('auth')
@@ -26,6 +27,22 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   login(@Body() dto: LoginDto) {
     return this.authService.login(dto);
+  }
+
+  /** Login / daftar via Google ID token. 409 ACCOUNT_LINK_REQUIRED bila email milik akun lama. */
+  @Public()
+  @Post('google')
+  @HttpCode(HttpStatus.OK)
+  googleAuth(@Body() dto: GoogleAuthDto) {
+    return this.authService.loginWithGoogle(dto.idToken);
+  }
+
+  /** Tautkan Google ke akun lama setelah verifikasi password, lalu login. */
+  @Public()
+  @Post('google/link')
+  @HttpCode(HttpStatus.OK)
+  googleLink(@Body() dto: GoogleLinkDto) {
+    return this.authService.linkGoogle(dto.idToken, dto.password);
   }
 
   @Get('me')

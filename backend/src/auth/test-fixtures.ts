@@ -7,8 +7,9 @@ export const TEST_PASSWORD = 'password123';
 
 export type RepositoryMock<T> = Pick<
   Repository<T>,
-  'findOne' | 'create' | 'save' | 'count'
+  'find' | 'findOne' | 'create' | 'save' | 'count'
 > & {
+  find: jest.Mock;
   findOne: jest.Mock;
   create: jest.Mock;
   save: jest.Mock;
@@ -17,6 +18,7 @@ export type RepositoryMock<T> = Pick<
 
 export function createRepositoryMock<T>(): RepositoryMock<T> {
   return {
+    find: jest.fn().mockResolvedValue([]),
     findOne: jest.fn(),
     create: jest.fn(),
     save: jest.fn(),

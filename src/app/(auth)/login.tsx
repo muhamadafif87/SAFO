@@ -1,3 +1,5 @@
+import { GoogleSignInButton } from "@/components/auth/google-sign-in-button";
+import { useGoogleAuth } from "@/hooks/use-google-auth";
 import { authService } from "@/services/auth.service";
 import { useAuthStore } from "@/stores/auth.store";
 import { showAlert } from "@/utils/alert";
@@ -32,6 +34,7 @@ export default function LoginScreen() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const setAuth = useAuthStore((state) => state.setAuth);
+  const { signInWithIdToken, isLoading: isGoogleLoading } = useGoogleAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -158,6 +161,18 @@ export default function LoginScreen() {
             </Text>
           </TouchableOpacity>
 
+          <View style={styles.dividerRow}>
+            <View style={styles.dividerLine} />
+            <Text style={styles.dividerText}>atau</Text>
+            <View style={styles.dividerLine} />
+          </View>
+
+          <GoogleSignInButton
+            onIdToken={signInWithIdToken}
+            isLoading={isGoogleLoading}
+            variant="signin"
+          />
+
           <TouchableOpacity
             style={styles.registerRow}
             onPress={() => router.push("/(auth)/register")}
@@ -262,6 +277,22 @@ const styles = StyleSheet.create({
     fontFamily: FONT_MEDIUM,
     fontSize: 17,
     color: PRIMARY,
+  },
+  dividerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginVertical: 16,
+  },
+  dividerLine: {
+    flex: 1,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: "#c9c9c9",
+  },
+  dividerText: {
+    marginHorizontal: 12,
+    fontFamily: FONT_LIGHT,
+    fontSize: 12,
+    color: "#6b6b6b",
   },
   registerRow: {
     flexDirection: "row",
