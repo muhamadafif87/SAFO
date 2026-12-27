@@ -89,7 +89,9 @@ jobs:
           node-version: 22
       - run: npm install -g @railway/cli
       - name: Deploy ke Railway
-        working-directory: backend
+        # Upload dari root repo: service Railway memakai Root Directory = /backend,
+        # jadi Railway sendiri yang masuk ke folder backend/ saat build.
+        # (Upload dari dalam backend/ → Railway mencari backend/backend → gagal.)
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
         run: railway up --service "${{ vars.RAILWAY_SERVICE }}" --ci
@@ -127,6 +129,21 @@ jobs:
           EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
           EXPO_PUBLIC_API_URL: ${{ vars.API_BASE_URL }}
         run: npx expo export --platform web --output-dir dist
+      - name: Validasi host FTP cPanel
+        env:
+          FTP_HOST: ${{ secrets.CPANEL_FTP_SERVER }}
+        run: |
+          if [ -z "$FTP_HOST" ]; then
+            echo "::error::Secret CPANEL_FTP_SERVER kosong / tidak terbaca di environment 'production'."; exit 1
+          fi
+          case "$FTP_HOST" in
+            *://*|*/*|*:*|*" "*)
+              echo "::error::CPANEL_FTP_SERVER harus hostname saja (contoh: ftp.domain.com) — tanpa ftp://, path, port, atau spasi."; exit 1;;
+          esac
+          if ! getent hosts "$FTP_HOST" > /dev/null; then
+            echo "::error::Hostname di CPANEL_FTP_SERVER tidak ditemukan di DNS. Cek cPanel → FTP Accounts → Configure FTP Client."; exit 1
+          fi
+          echo "Host FTP valid dan ter-resolve."
       - name: Upload ke cPanel (FTPS)
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
         with:
