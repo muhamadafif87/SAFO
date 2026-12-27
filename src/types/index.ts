@@ -242,6 +242,27 @@ export interface AuthResponse {
   tokens: AuthTokens;
 }
 
+/**
+ * Register customer response. Backend terbaru langsung menerbitkan session (auto-login),
+ * tapi `user`/`tokens` tetap opsional agar client aman bila bertemu backend versi lama
+ * yang hanya mengembalikan `{ message }`.
+ */
+export interface RegisterCustomerResponse extends Partial<AuthResponse> {
+  message?: string;
+}
+
+/** Kode error auth dari backend (field `code` pada body error). */
+export type AuthErrorCode =
+  | 'ACCOUNT_LINK_REQUIRED'
+  | 'EMAIL_AMBIGUOUS'
+  | 'GOOGLE_ALREADY_LINKED'
+  | 'PASSWORD_NOT_SET';
+
+export interface GoogleLinkRequest {
+  idToken: string;
+  password: string;
+}
+
 // Products
 export interface GetProductsQuery {
   lat?: number;

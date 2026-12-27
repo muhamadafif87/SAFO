@@ -11,12 +11,17 @@ const getDevApiUrl = () => {
       return `http://${host}:3000/api`;
     }
   }
-  return process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:3000/api";
+  return (
+    process.env.EXPO_PUBLIC_API_URL ??
+    "https://safo-production-076e7d13.up.railway.app/api"
+  );
 };
 
 const DEV_API_URL = getDevApiUrl();
 
-const BASE_URL = __DEV__ ? DEV_API_URL : "https://api.safo.app/api";
+const BASE_URL = __DEV__
+  ? DEV_API_URL
+  : "https://safo-production-076e7d13.up.railway.app/api";
 
 const TOKEN_KEY_ACCESS = "safo_access_token";
 const TOKEN_KEY_REFRESH = "safo_refresh_token";
@@ -66,10 +71,10 @@ api.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
 
 // ── Response Interceptor — Auto Refresh Token ─────────────────────────────
 let isRefreshing = false;
-let pendingQueue: Array<{
+let pendingQueue: {
   resolve: (token: string) => void;
   reject: (err: unknown) => void;
-}> = [];
+}[] = [];
 
 const processQueue = (error: unknown, token: string | null = null) => {
   pendingQueue.forEach(({ resolve, reject }) => {
@@ -120,9 +125,13 @@ api.interceptors.response.use(
         });
 
         const newAccessToken: string | undefined =
-          data.tokens?.accessToken ?? data.data?.accessToken ?? data.accessToken;
+          data.tokens?.accessToken ??
+          data.data?.accessToken ??
+          data.accessToken;
         const newRefreshToken: string | undefined =
-          data.tokens?.refreshToken ?? data.data?.refreshToken ?? data.refreshToken;
+          data.tokens?.refreshToken ??
+          data.data?.refreshToken ??
+          data.refreshToken;
 
         if (!newAccessToken) {
           throw new Error("Invalid token refresh payload structure");

@@ -1,3 +1,5 @@
+require("@expo/env").loadProjectEnv(__dirname, { silent: true });
+
 module.exports = ({ config }) => {
   const mapboxDownloadToken = process.env.EXPO_PUBLIC_MAPBOX_ACCESS_TOKEN;
 

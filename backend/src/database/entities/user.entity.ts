@@ -11,6 +11,7 @@ import { MitraProfile } from './mitra-profile.entity';
 import { OrderStatusLog } from './order-status-log.entity';
 import { Order } from './order.entity';
 import { Review } from './review.entity';
+import { UserIdentity } from './user-identity.entity';
 
 export enum UserRole {
   CUSTOMER = 'customer',
@@ -34,8 +35,9 @@ export class User {
   @Column({ unique: true, length: 255 })
   email: string;
 
-  @Column({ name: 'password_hash', length: 255 })
-  passwordHash: string;
+  /** NULL untuk akun yang dibuat via Google (tidak punya password SAFO). */
+  @Column({ name: 'password_hash', type: 'varchar', length: 255, nullable: true })
+  passwordHash: string | null;
 
   @Column({ type: 'varchar', length: 50, nullable: true })
   phone: string | null;
@@ -63,4 +65,7 @@ export class User {
 
   @OneToMany(() => Review, (review) => review.customer)
   reviews: Review[];
+
+  @OneToMany(() => UserIdentity, (identity) => identity.user)
+  identities: UserIdentity[];
 }

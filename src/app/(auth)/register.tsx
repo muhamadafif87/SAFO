@@ -1,9 +1,13 @@
+import { GoogleSignInButton } from "@/components/auth/google-sign-in-button";
+import { useGoogleAuth } from "@/hooks/use-google-auth";
 import { authService } from "@/services/auth.service";
+import { useAuthStore } from "@/stores/auth.store";
+import { showAlert } from "@/utils/alert";
 import { isAxiosError } from "axios";
 import { useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
-  Alert,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -19,6 +23,10 @@ const isValidEmail = (value: string) => /\S+@\S+\.\S+/.test(value.trim());
 
 export default function RegisterScreen() {
   const router = useRouter();
+  const setAuth = useAuthStore((state) => state.setAuth);
+  const { signInWithIdToken, isLoading: isGoogleLoading } = useGoogleAuth();
+  // Ref (bukan state) agar double-tap cepat tidak memicu dua request sebelum re-render.
+  const isSubmittingRef = useRef(false);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -44,37 +52,52 @@ export default function RegisterScreen() {
   );
 
   const handleRegister = async () => {
-    if (!name.trim() || !email || !password || !confirmPassword) {
-      Alert.alert("Error", "Semua field wajib diisi");
+    if (isSubmittingRef.current) return;
+
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (!name.trim() || !cleanEmail || !password || !confirmPassword) {
+      showAlert("Error", "Semua field wajib diisi");
       return;
     }
 
-    if (!isValidEmail(email)) {
-      Alert.alert("Error", "Format email tidak valid");
+    if (!isValidEmail(cleanEmail)) {
+      showAlert("Error", "Format email tidak valid");
       return;
     }
 
     if (password.length < 6) {
-      Alert.alert("Error", "Password minimal 6 karakter");
+      showAlert("Error", "Password minimal 6 karakter");
       return;
     }
 
     if (password !== confirmPassword) {
-      Alert.alert("Error", "Password dan konfirmasi password tidak sama");
+      showAlert("Error", "Password dan konfirmasi password tidak sama");
       return;
     }
 
+    Keyboard.dismiss();
+    isSubmittingRef.current = true;
     setIsLoading(true);
     try {
-      await authService.registerCustomer({
+      const res = await authService.registerCustomer({
         name: name.trim(),
-        email,
+        email: cleanEmail,
         password,
-        phone,
+        phone: phone.trim(),
       });
-      Alert.alert("Sukses", "Pendaftaran berhasil. Silakan login.", [
-        { text: "OK", onPress: () => router.replace("/(auth)/login") },
-      ]);
+
+      if (res.user && res.tokens) {
+        // Buat session baru. Redirect ke beranda ditangani oleh auth guard di
+        // root layout (app/_layout.tsx) begitu isAuthenticated = true, sehingga
+        // tidak ada navigasi ganda dan tujuan selalu sesuai role.
+        await setAuth(res.user, res.tokens, res.mitra ?? undefined);
+        return;
+      }
+
+      // Fallback: backend lama yang belum menerbitkan token → arahkan ke login.
+      showAlert("Sukses", "Pendaftaran berhasil. Silakan login.");
+      router.replace("/(auth)/login");
     } catch (error) {
       if (isAxiosError(error)) {
         const msg = error.response?.data?.message;
@@ -83,14 +106,15 @@ export default function RegisterScreen() {
           : typeof msg === "string"
             ? msg
             : "Terjadi kesalahan pada server";
-        Alert.alert("Gagal Mendaftar", errorMessage);
+        showAlert("Gagal Mendaftar", errorMessage);
       } else {
-        Alert.alert(
+        showAlert(
           "Error",
           error instanceof Error ? error.message : "Gagal terhubung ke server",
         );
       }
     } finally {
+      isSubmittingRef.current = false;
       setIsLoading(false);
     }
   };
@@ -213,6 +237,20 @@ export default function RegisterScreen() {
             </Text>
           </TouchableOpacity>
 
+          <View style={styles.dividerRow}>
+            <View style={styles.dividerLine} />
+            <Text style={styles.dividerText}>atau</Text>
+            <View style={styles.dividerLine} />
+          </View>
+
+          <View style={styles.googleButton}>
+            <GoogleSignInButton
+              onIdToken={signInWithIdToken}
+              isLoading={isGoogleLoading}
+              variant="signup"
+            />
+          </View>
+
           <Text style={styles.footerText}>
             Sudah punya akun?{" "}
             <Text
@@ -308,6 +346,24 @@ const styles = StyleSheet.create({
     fontSize: 32,
     fontWeight: "700",
     letterSpacing: -2,
+  },
+  dividerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 16,
+  },
+  dividerLine: {
+    flex: 1,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: "#bdb6ad",
+  },
+  dividerText: {
+    marginHorizontal: 12,
+    fontSize: 14,
+    color: "#6b6b6b",
+  },
+  googleButton: {
+    marginBottom: 18,
   },
   footerText: {
     alignSelf: "center",

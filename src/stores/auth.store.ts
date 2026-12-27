@@ -3,6 +3,7 @@ import { storage } from '@/utils/storage';
 import type { AuthState, User, MitraProfile, AuthTokens } from '@/types';
 import { api, resetSessionExpiredFlag } from '@/services/api';
 import { authService } from '@/services/auth.service';
+import { signOutGoogle } from '@/services/google-signin';
 import { useCartStore } from '@/stores/cart.store';
 import { useLocationStore } from '@/stores/location.store';
 
@@ -60,6 +61,11 @@ export const useAuthStore = create<AuthState & AuthActions>((set) => ({
     await storage.deleteItemAsync(TOKEN_KEY_ACCESS);
     await storage.deleteItemAsync(TOKEN_KEY_REFRESH);
     resetSessionExpiredFlag();
+
+    // Akhiri sesi Google lokal (bila ada) agar pemilih akun muncul lagi saat login berikutnya.
+    try {
+      await signOutGoogle();
+    } catch {}
 
     try {
       useCartStore.getState().clearCart();

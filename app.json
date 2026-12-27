@@ -21,7 +21,8 @@
       "package": "com.muhamadafif87.safoteams"
     },
     "web": {
-      "output": "static",
+      "bundler": "metro",
+      "output": "single",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
